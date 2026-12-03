@@ -181,7 +181,7 @@ function TaskCard({
           </div>
         ) : null}
         {actionError ? <p className="qzip-task-card__action-error" role="alert">{text("无法打开：", "Could not open: ")}{actionError}</p> : null}
-        {needsPassword && showPassword ? <Input aria-label={text("重试密码", "Retry password")} type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder={text("请输入正确密码", "Enter the correct password")} /> : null}
+        {needsPassword && showPassword ? <Input autoFocus aria-label={text("重试密码", "Retry password")} type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder={text("请输入正确密码", "Enter the correct password")} /> : null}
       </div>
       <div className="qzip-task-card__actions">
         {active ? <Button variant="icon" aria-label={text("暂停任务（暂不支持）", "Pause task (not supported)")} disabled title={text("当前版本暂不支持暂停任务", "Pausing tasks is not supported yet")} icon={<PauseRegular fontSize={22} />} /> : null}
@@ -191,7 +191,16 @@ function TaskCard({
             variant="warning"
             icon={<WarningRegular fontSize={19} />}
             disabled={showPassword && needsPassword && !password}
-            onClick={() => needsPassword ? (showPassword ? onRetry(task.taskId, password || undefined) : setShowPassword(true)) : onRetry(task.taskId)}
+            onClick={() => {
+              if (needsPassword && !showPassword) {
+                setShowPassword(true);
+                return;
+              }
+              if (needsPassword) onRetry(task.taskId, password);
+              else onRetry(task.taskId);
+              setPassword("");
+              setShowPassword(false);
+            }}
           >
             {showPassword ? text("确认重试", "Retry") : needsPassword ? text("重新输入密码", "Enter password") : text("重试", "Retry")}
           </Button>

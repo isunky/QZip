@@ -321,11 +321,12 @@ describe("archive core flow controls", () => {
   it("starts safe batch extracts and reports archives that need individual handling", async () => {
     Object.defineProperty(archiveClient, "isTauri", { configurable: true, value: true });
     const safeSession: ArchiveSession = { sessionId: "safe", format: "zip", compressedSize: 10, estimatedUncompressedSize: 20, entryCount: 1, encrypted: false, risks: [] };
-    vi.spyOn(archiveClient, "prepare")
+    const prepare = vi.spyOn(archiveClient, "prepare")
       .mockResolvedValueOnce(safeSession)
-      .mockRejectedValueOnce({ code: "WRONG_PASSWORD", message: "需要密码" });
+      .mockRejectedValueOnce({ code: "WRONG_PASSWORD", message: "需要密码" })
+      .mockResolvedValueOnce({ ...safeSession, sessionId: "secret", encrypted: true });
     vi.spyOn(archiveClient, "suggestExtractOutput").mockResolvedValue("D:\\safe");
-    vi.spyOn(archiveClient, "extract").mockResolvedValue({
+    const extract = vi.spyOn(archiveClient, "extract").mockResolvedValue({
       taskId: "batch-safe",
       operation: "extract",
       status: "queued",
@@ -346,5 +347,11 @@ describe("archive core flow controls", () => {
     expect(tasks).toHaveLength(1);
     expect(failures).toEqual([{ archive: "D:\\secret.7z", message: "需要密码" }]);
     expect(close).toHaveBeenCalledWith("safe");
+    fireEvent.change(screen.getByLabelText("批量解压密码"), { target: { value: "correct" } });
+    fireEvent.click(screen.getByRole("button", { name: "重试未提交的压缩包" }));
+    await waitFor(() => expect(onStarted).toHaveBeenCalledTimes(2));
+    expect(prepare).toHaveBeenCalledTimes(3);
+    expect(prepare).toHaveBeenLastCalledWith("D:\\secret.7z", "correct");
+    expect(extract).toHaveBeenLastCalledWith(expect.objectContaining({ archive: "D:\\secret.7z", password: "correct" }));
   });
 });

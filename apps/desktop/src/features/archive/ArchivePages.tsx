@@ -339,6 +339,9 @@ export function ExtractPage({
   const [output, setOutput] = useState(archiveClient.isTauri ? "" : text("D:\\项目资料", "D:\\Project"));
   const [conflictPolicy, setConflictPolicy] = useState<ConflictPolicy>(defaultConflictPolicy);
   const [password, setPassword] = useState(initialPassword);
+  const [passwordVisible, setPasswordVisible] = useState(false);
+  const passwordInput = useRef<HTMLInputElement>(null);
+  const requiresPassword = session.encrypted && !selectedEntries?.length;
   const [accepted, setAccepted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -371,6 +374,11 @@ export function ExtractPage({
   };
   const start = async () => {
     if (submitting.current || !output.trim()) return;
+    if (requiresPassword && !password) {
+      setError(text("此压缩包包含加密文件，请输入解压密码。", "This archive contains encrypted files. Enter its password to continue."));
+      passwordInput.current?.focus();
+      return;
+    }
     submitting.current = true;
     setBusy(true);
     setError(null);
@@ -431,8 +439,10 @@ export function ExtractPage({
         <FormRow label={text("冲突处理", "File conflicts")}>
           <SegmentedControl options={conflictOptions} value={conflictPolicy} onValueChange={(value) => setConflictPolicy(value as ConflictPolicy)} ariaLabel={text("文件冲突处理", "File conflicts")} />
         </FormRow>
-        <FormRow label={text("密码（可选）", "Password (optional)")}>
-          <Input aria-label={text("解压密码", "Extraction password")} type="password" value={password} onChange={(event) => setPassword(event.target.value)} trailing={<EyeRegular fontSize={19} />} />
+        <FormRow label={requiresPassword ? text("解压密码（必填）", "Extraction password (required)") : text("密码（可选）", "Password (optional)")}>
+          <Input ref={passwordInput} aria-required={requiresPassword} aria-label={text("解压密码", "Extraction password")} type={passwordVisible ? "text" : "password"} value={password} onChange={(event) => setPassword(event.target.value)} trailing={
+            <button type="button" className="qzip-input-action" aria-pressed={passwordVisible} aria-label={text("显示密码", "Show password")} onClick={() => setPasswordVisible(!passwordVisible)}><EyeRegular fontSize={19} /></button>
+          } />
         </FormRow>
       </section>
       <RiskNotice risks={session.risks} accepted={accepted} onAccepted={setAccepted} />
@@ -472,24 +482,31 @@ export function BatchExtractPage({
   const [busy, setBusy] = useState(false);
   const [completed, setCompleted] = useState(0);
   const [current, setCurrent] = useState("");
+  const [password, setPassword] = useState("");
+  const [pending, setPending] = useState<{ archive: string; message: string }[] | null>(null);
+  const submitting = useRef(false);
 
   async function start() {
-    if (busy || !archives.length) return;
+    const targets = pending?.map(({ archive }) => archive) ?? archives;
+    if (submitting.current || !targets.length) return;
+    submitting.current = true;
     setBusy(true);
     setCompleted(0);
     const tasks: TaskSnapshot[] = [];
     const failures: { archive: string; message: string }[] = [];
-    for (const target of archives) {
+    for (const target of targets) {
       setCurrent(target);
       let prepared: ArchiveSession | undefined;
       try {
-        prepared = await archiveClient.prepare(target);
+        prepared = await archiveClient.prepare(target, password || undefined);
         if (prepared.risks.length) throw new Error(text("需要单独打开并确认安全风险", "Open separately to review security risks"));
+        if (prepared.encrypted && !password) throw new Error(text("需要解压密码", "Extraction password required"));
         const output = await archiveClient.suggestExtractOutput(target, extractToNamedFolder, prepared.sessionId, avoidDuplicateRootFolder);
         tasks.push(await archiveClient.extract({
           archive: target,
           output,
           conflictPolicy: defaultConflictPolicy,
+          password: prepared.encrypted ? password : undefined,
           acceptRisk: false
         }));
       } catch (reason) {
@@ -501,6 +518,9 @@ export function BatchExtractPage({
     }
     setBusy(false);
     setCurrent("");
+    setPending(failures);
+    setPassword("");
+    submitting.current = false;
     onStarted(tasks, failures);
   }
 
@@ -515,14 +535,17 @@ export function BatchExtractPage({
           <div key={target} data-current={busy && target === current}>
             <ArchiveRegular fontSize={21} />
             <span>{fileName(target)}</span>
-            <em>{index < completed ? text("已处理", "Processed") : busy && target === current ? text("正在检查", "Checking") : text("等待", "Waiting")}</em>
+            <em>{busy && target === current ? text("正在检查", "Checking") : pending?.find(({ archive }) => archive === target)?.message ?? (pending || index < completed ? text("已提交", "Queued") : text("等待", "Waiting"))}</em>
           </div>
         ))}
       </div>
-      <Button className="qzip-primary-action qzip-primary-action--wide" loading={busy} disabled={!archives.length} icon={<ArrowDownloadRegular fontSize={22} />} onClick={() => void start()}>
-        {text("开始批量解压", "Start batch extraction")}
+      <FormRow label={text("批量解压密码（可选）", "Batch extraction password (optional)")}>
+        <Input aria-label={text("批量解压密码", "Batch extraction password")} type="password" value={password} disabled={busy} onChange={(event) => setPassword(event.target.value)} />
+      </FormRow>
+      <Button className="qzip-primary-action qzip-primary-action--wide" loading={busy} disabled={!(pending?.length ?? archives.length)} icon={<ArrowDownloadRegular fontSize={22} />} onClick={() => void start()}>
+        {pending ? text("重试未提交的压缩包", "Retry unqueued archives") : text("开始批量解压", "Start batch extraction")}
       </Button>
-      <p className="qzip-page-note"><ShieldCheckmarkRegular fontSize={20} /> {text("加密包或需要风险确认的压缩包会跳过，请随后单独打开处理", "Encrypted archives and archives requiring risk confirmation are skipped for individual review")}</p>
+      <p className="qzip-page-note"><ShieldCheckmarkRegular fontSize={20} /> {text("同密码的压缩包可一起解压。未提交的压缩包可以换密码重试，已提交的任务可在任务中心查看。需要确认安全风险的压缩包请单独打开。", "Archives with the same password can be extracted together. Retry unqueued archives with another password, or check queued tasks in the Task Center. Open archives requiring risk review individually.")}</p>
     </DetailWorkspace>
   );
 }
