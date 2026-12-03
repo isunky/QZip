@@ -21,6 +21,7 @@ apps/desktop/src/assets/archive-hero-source.png
 third_party/7zip/bin/
 third_party/7zip/source/
 artifacts/windows-shell/
+artifacts/msix/
 artifacts/release/
 artifacts/macos/
 artifacts/acceptance/installer-payload-*/

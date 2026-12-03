@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap uap10 rescap">
+  <Identity
+    Name="@IDENTITY_NAME@"
+    Publisher="@PUBLISHER@"
+    Version="@VERSION@"
+    ProcessorArchitecture="@ARCHITECTURE@" />
+  <Properties>
+    <DisplayName>轻压QZip</DisplayName>
+    <PublisherDisplayName>@PUBLISHER_DISPLAY_NAME@</PublisherDisplayName>
+    <Description>轻量、快速、安全的压缩工具</Description>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+  <Resources>
+    <Resource Language="zh-CN" />
+    <Resource Language="en-US" />
+  </Resources>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <Applications>
+    <Application
+      Id="QZip"
+      Executable="qzip-desktop.exe"
+      uap10:RuntimeBehavior="win32App"
+      uap10:TrustLevel="mediumIL">
+      <uap:VisualElements
+        AppListEntry="default"
+        DisplayName="轻压QZip"
+        Description="轻量、快速、安全的压缩工具"
+        BackgroundColor="#F5F6F4"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png" />
+      <Extensions>
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap:FileTypeAssociation Name="archives" DesiredView="default">
+            <uap:DisplayName>压缩文件</uap:DisplayName>
+            <uap:Logo>Assets\StoreLogo.png</uap:Logo>
+            <uap:SupportedFileTypes>
+              <uap:FileType ContentType="application/x-7z-compressed">.7z</uap:FileType>
+              <uap:FileType ContentType="application/zip">.zip</uap:FileType>
+              <uap:FileType ContentType="application/vnd.rar">.rar</uap:FileType>
+              <uap:FileType ContentType="application/x-tar">.tar</uap:FileType>
+              <uap:FileType ContentType="application/gzip">.gz</uap:FileType>
+              <uap:FileType ContentType="application/gzip">.tgz</uap:FileType>
+              <uap:FileType ContentType="application/x-xz">.xz</uap:FileType>
+              <uap:FileType ContentType="application/x-xz">.txz</uap:FileType>
+              <uap:FileType ContentType="application/x-bzip2">.bz2</uap:FileType>
+              <uap:FileType ContentType="application/x-iso9660-image">.iso</uap:FileType>
+              <uap:FileType ContentType="application/vnd.ms-cab-compressed">.cab</uap:FileType>
+              <uap:FileType ContentType="application/x-ms-wim">.wim</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap:FileTypeAssociation>
+        </uap:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>

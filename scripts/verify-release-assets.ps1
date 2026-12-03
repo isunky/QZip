@@ -6,7 +6,8 @@ param(
   [switch]$RequireTrustedSignature,
   [string]$ExpectedPublisher,
   [ValidateSet('trusted', 'unsigned-degraded')]
-  [string]$ExpectedSigningMode = 'unsigned-degraded'
+  [string]$ExpectedSigningMode = 'unsigned-degraded',
+  [switch]$IncludeMsix
 )
 
 $ErrorActionPreference = 'Stop'
@@ -31,8 +32,21 @@ if (-not (Test-Path -LiteralPath $checksumsPath) -or -not (Test-Path -LiteralPat
 $setupName = "QZip-$releaseVersion-windows-x64-setup.exe"
 $manifest = Get-Content -Raw $manifestPath | ConvertFrom-Json
 if ($manifest.version -ne $releaseVersion) { throw 'Release manifest version does not match the requested version.' }
-if (@($manifest.assets).Count -ne 1 -or $manifest.assets[0] -ne $setupName) {
-  throw 'Release manifest must contain exactly one NSIS setup asset.'
+$expectedAssetNames = [System.Collections.Generic.List[string]]::new()
+[void]$expectedAssetNames.Add($setupName)
+if ($IncludeMsix) {
+  $msixBaseName = "QZip-$releaseVersion-windows-x64"
+  [void]$expectedAssetNames.Add("$msixBaseName.msix")
+  [void]$expectedAssetNames.Add("$msixBaseName.msixupload")
+  $optionalSymbols = Join-Path $releaseRoot "$msixBaseName.appxsym"
+  if (Test-Path -LiteralPath $optionalSymbols -PathType Leaf) { [void]$expectedAssetNames.Add([IO.Path]::GetFileName($optionalSymbols)) }
+}
+$manifestAssetNames = @($manifest.assets | ForEach-Object { [string]$_ })
+if ($manifestAssetNames.Count -ne $expectedAssetNames.Count) {
+  throw "Release manifest asset count mismatch: expected $($expectedAssetNames.Count), got $($manifestAssetNames.Count)."
+}
+foreach ($assetName in $expectedAssetNames) {
+  if ($assetName -notin $manifestAssetNames) { throw "Release manifest is missing asset: $assetName" }
 }
 if ($manifest.signing.mode -ne $ExpectedSigningMode) {
   throw "Release signing mode mismatch: expected $ExpectedSigningMode, got $($manifest.signing.mode)."
@@ -51,15 +65,22 @@ elseif ($degradedFeatures.Count -ne 0) {
 }
 
 $checksumLines = @(Get-Content $checksumsPath)
-if ($checksumLines.Count -ne 1 -or $checksumLines[0] -notmatch '^([0-9a-f]{64}) \*(.+)$') {
-  throw 'Release checksums must contain exactly one SHA-256 entry.'
+if ($checksumLines.Count -ne $expectedAssetNames.Count) {
+  throw "Release checksums must contain exactly $($expectedAssetNames.Count) SHA-256 entries."
 }
-$checksumAsset = $Matches[2]
-if ($checksumAsset -ne $setupName) { throw "Unexpected checksum asset: $checksumAsset" }
+$checksumNames = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+foreach ($line in $checksumLines) {
+  if ($line -notmatch '^([0-9a-fA-F]{64})\s+\*(.+)$') { throw "Invalid release checksum entry: $line" }
+  $checksumAsset = $Matches[2]
+  if (-not $checksumNames.Add($checksumAsset)) { throw "Duplicate release checksum entry: $checksumAsset" }
+  if ($checksumAsset -notin $expectedAssetNames) { throw "Unexpected checksum asset: $checksumAsset" }
+  $checksumAssetPath = Join-Path $releaseRoot $checksumAsset
+  if (-not (Test-Path -LiteralPath $checksumAssetPath -PathType Leaf)) { throw "Checksum asset was not found: $checksumAssetPath" }
+  $actualHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $checksumAssetPath).Hash.ToLowerInvariant()
+  if ($actualHash -ne $Matches[1].ToLowerInvariant()) { throw "Checksum mismatch: $checksumAsset" }
+}
 $setupPath = Join-Path $releaseRoot $setupName
 if (-not (Test-Path -LiteralPath $setupPath -PathType Leaf)) { throw "NSIS setup was not found: $setupPath" }
-$actualHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $setupPath).Hash.ToLowerInvariant()
-if ($actualHash -ne $Matches[1]) { throw "Checksum mismatch: $setupName" }
 
 if ($RequireTrustedSignature -or $ExpectedSigningMode -eq 'trusted') {
   if ([string]::IsNullOrWhiteSpace($ExpectedPublisher)) { throw 'ExpectedPublisher is required when trusted signatures are required.' }

@@ -87,8 +87,20 @@ pnpm dev:web
 | 验证 7Z 创建、列表、测试、解压与 Unicode 路径 | `pnpm sidecar:test` |
 | 查看开发者能力入口 | `cargo run -p qzip-cli -- capabilities` |
 | 构建 Windows 安装包 | `pnpm tauri:bundle:windows` |
+| 构建 Microsoft Store MSIX 与上传包 | `pnpm tauri:bundle:msix` |
+| 验证 MSIX 清单、载荷与上传包 | `pnpm tauri:verify:msix` |
 
 Windows 打包前须先执行 `pnpm sidecar:fetch`。普通开发和 CI 构建不会启用该二进制资源映射，因此无需下载 Sidecar。
+
+### Microsoft Store MSIX
+
+`pnpm tauri:bundle:msix` 会构建 Windows x64 Release 可执行文件，并生成：
+
+- `artifacts/msix/QZip-v<版本>-windows-x64.msix`：单架构 MSIX 包；
+- `artifacts/msix/QZip-v<版本>-windows-x64.msixupload`：可直接上传到 Partner Center 的上传包；
+- `artifacts/msix/checksums-msix-sha256.txt`：构建校验清单。
+
+上传包包含 MSIX 和可用时的 `.appxsym` 公共符号文件。包清单使用 Partner Center 预留的 `Sunky.QZip` 身份（发布者 `CN=974DA2D2-9F3E-4F4C-BD31-E93F54CCB210`）；如身份发生变化，可通过 `QZIP_MSIX_IDENTITY_NAME`、`QZIP_MSIX_PUBLISHER`、`QZIP_MSIX_PUBLISHER_DISPLAY_NAME` 环境变量覆盖。商店提交包按设计不携带第三方签名，Microsoft Store 会在认证后重新签名；直接侧载则需要使用受信任证书签名。
 
 ### 项目结构
 

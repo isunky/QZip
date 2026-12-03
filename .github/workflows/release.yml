@@ -264,6 +264,79 @@ jobs:
           path: artifacts/release/${{ github.event.client_payload.tag }}/**
           if-no-files-found: error
 
+  build-msix:
+    name: build-${{ github.event.client_payload.tag }}-msix
+    if: github.event_name == 'repository_dispatch' && github.event.action == 'qzip-release-build'
+    runs-on: windows-2022
+    timeout-minutes: 45
+    env:
+      RELEASE_VERSION: ${{ github.event.client_payload.version }}
+      RELEASE_TAG: ${{ github.event.client_payload.tag }}
+      RELEASE_SHA: ${{ github.event.client_payload.release_sha }}
+      RELEASE_BRANCH: ${{ github.event.client_payload.branch }}
+      QZIP_MSIX_IDENTITY_NAME: ${{ vars.QZIP_MSIX_IDENTITY_NAME }}
+      QZIP_MSIX_PUBLISHER: ${{ vars.QZIP_MSIX_PUBLISHER }}
+      QZIP_MSIX_PUBLISHER_DISPLAY_NAME: ${{ vars.QZIP_MSIX_PUBLISHER_DISPLAY_NAME }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.client_payload.release_sha }}
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.9.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.96.0
+      - uses: Swatinem/rust-cache@v2
+      - name: Validate release source and version
+        shell: pwsh
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          if ($env:RELEASE_VERSION -notmatch '^\d+\.\d+\.\d+$' -or $env:RELEASE_TAG -ne "v$env:RELEASE_VERSION") {
+            throw 'Release dispatch contains invalid stable SemVer metadata.'
+          }
+          if ($env:RELEASE_BRANCH -ne $env:DEFAULT_BRANCH) { throw 'Release dispatch must target the default branch.' }
+          $head = (& git rev-parse HEAD).Trim()
+          if ($head -ne $env:RELEASE_SHA -or $env:GITHUB_SHA -ne $env:RELEASE_SHA) {
+            throw 'Release checkout, dispatch source, and provenance source do not reference the same commit.'
+          }
+          & git fetch origin "refs/heads/$env:RELEASE_BRANCH`:refs/remotes/origin/$env:RELEASE_BRANCH" --no-tags
+          if ($LASTEXITCODE -ne 0) { throw 'Unable to fetch the release branch.' }
+          $remoteHead = (& git rev-parse "refs/remotes/origin/$env:RELEASE_BRANCH").Trim()
+          if ($remoteHead -ne $env:RELEASE_SHA) { throw 'The release commit is no longer the head of the default branch.' }
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/bump-version.ps1 -ExpectedVersion $env:RELEASE_VERSION -CheckOnly
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Fetch and verify official 7-Zip sidecar
+        run: pnpm sidecar:fetch
+      - name: Build Microsoft Store MSIX
+        shell: pwsh
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/build-msix.ps1 -Version $env:RELEASE_VERSION -OutputDirectory artifacts\msix
+      - name: Verify Microsoft Store MSIX assets
+        shell: pwsh
+        run: |
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/verify-msix-assets.ps1 `
+            -Version $env:RELEASE_TAG `
+            -PackageDirectory artifacts\msix `
+            -IdentityName $env:QZIP_MSIX_IDENTITY_NAME `
+            -Publisher $env:QZIP_MSIX_PUBLISHER `
+            -PublisherDisplayName $env:QZIP_MSIX_PUBLISHER_DISPLAY_NAME
+      - name: Attest Microsoft Store MSIX assets
+        uses: actions/attest@v4
+        with:
+          subject-path: artifacts/msix/**
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qzip-msix-${{ github.event.client_payload.tag }}
+          path: artifacts/msix/**
+          if-no-files-found: error
+
   build-macos:
     name: build-${{ github.event.client_payload.tag }}-macos-${{ matrix.arch }}
     if: github.event_name == 'repository_dispatch' && github.event.action == 'qzip-release-build'
@@ -344,13 +417,16 @@ jobs:
   publish:
     name: publish-${{ github.event.client_payload.tag }}
     if: github.event_name == 'repository_dispatch' && github.event.action == 'qzip-release-build'
-    needs: [build-nsis, build-macos]
+    needs: [build-nsis, build-msix, build-macos]
     runs-on: windows-2022
     env:
       RELEASE_TAG: ${{ github.event.client_payload.tag }}
       RELEASE_SHA: ${{ github.event.client_payload.release_sha }}
       SIGNING_MODE: ${{ needs.build-nsis.outputs.signing_mode }}
       QZIP_WINDOWS_PUBLISHER: ${{ vars.QZIP_WINDOWS_PUBLISHER }}
+      QZIP_MSIX_IDENTITY_NAME: ${{ vars.QZIP_MSIX_IDENTITY_NAME }}
+      QZIP_MSIX_PUBLISHER: ${{ vars.QZIP_MSIX_PUBLISHER }}
+      QZIP_MSIX_PUBLISHER_DISPLAY_NAME: ${{ vars.QZIP_MSIX_PUBLISHER_DISPLAY_NAME }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -367,6 +443,10 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: qzip-macos-${{ github.event.client_payload.tag }}-x64
+          path: artifacts/release/${{ github.event.client_payload.tag }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: qzip-msix-${{ github.event.client_payload.tag }}
           path: artifacts/release/${{ github.event.client_payload.tag }}
       - name: Verify macOS release assets
         shell: pwsh
@@ -391,6 +471,21 @@ jobs:
             $actualHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $assetPath).Hash
             if ($actualHash -ine $checksumHash) { throw "macOS checksum mismatch: $asset.Name" }
           }
+      - name: Verify Microsoft Store MSIX assets
+        shell: pwsh
+        run: |
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/verify-msix-assets.ps1 `
+            -Version $env:RELEASE_TAG `
+            -PackageDirectory (Join-Path $env:GITHUB_WORKSPACE ("artifacts/release/{0}" -f $env:RELEASE_TAG)) `
+            -IdentityName $env:QZIP_MSIX_IDENTITY_NAME `
+            -Publisher $env:QZIP_MSIX_PUBLISHER `
+            -PublisherDisplayName $env:QZIP_MSIX_PUBLISHER_DISPLAY_NAME
+      - name: Merge Microsoft Store MSIX assets into release metadata
+        shell: pwsh
+        run: |
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/merge-msix-release-assets.ps1 `
+            -Version $env:RELEASE_TAG `
+            -ReleaseDirectory (Join-Path $env:GITHUB_WORKSPACE ("artifacts/release/{0}" -f $env:RELEASE_TAG))
       - name: Fetch release payload verifier
         shell: pwsh
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/fetch-sevenzip.ps1
@@ -398,9 +493,9 @@ jobs:
         shell: pwsh
         run: |
           if ($env:SIGNING_MODE -eq 'trusted') {
-            powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/verify-release-assets.ps1 -Version $env:RELEASE_TAG -ExpectedSigningMode trusted -RequireTrustedSignature -ExpectedPublisher $env:QZIP_WINDOWS_PUBLISHER
+            powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/verify-release-assets.ps1 -Version $env:RELEASE_TAG -ExpectedSigningMode trusted -RequireTrustedSignature -ExpectedPublisher $env:QZIP_WINDOWS_PUBLISHER -IncludeMsix
           } else {
-            powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/verify-release-assets.ps1 -Version $env:RELEASE_TAG -ExpectedSigningMode unsigned-degraded
+            powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/verify-release-assets.ps1 -Version $env:RELEASE_TAG -ExpectedSigningMode unsigned-degraded -IncludeMsix
           }
       - id: notes
         name: Generate release notes with update history
