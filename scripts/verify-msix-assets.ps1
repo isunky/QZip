@@ -44,7 +44,7 @@ $PackageDirectory = [IO.Path]::GetFullPath($PackageDirectory)
 if (-not (Test-Path -LiteralPath $PackageDirectory -PathType Container)) { throw "MSIX package directory was not found: $PackageDirectory" }
 
 $identityName = Resolve-Setting $IdentityName 'QZIP_MSIX_IDENTITY_NAME' 'Sunky.QZip'
-$publisher = Resolve-Setting $Publisher 'QZIP_MSIX_PUBLISHER' 'CN=974DA2D2-9F3E-4F4C-BD31-E93F54CCB210'
+$publisher = Resolve-Setting $Publisher 'QZIP_MSIX_PUBLISHER' 'CN=974DA2D2-9F3E-4E4C-BD31-E93F54CCB210'
 $publisherDisplayName = Resolve-Setting $PublisherDisplayName 'QZIP_MSIX_PUBLISHER_DISPLAY_NAME' 'Sunky'
 $baseName = "QZip-$versionTag-windows-$Architecture"
 $msixPath = Join-Path $PackageDirectory "$baseName.msix"

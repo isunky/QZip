@@ -62,7 +62,7 @@ $appxVersion = "$projectVersion.0"
 # local environment variables can override them without putting credentials in
 # the source tree.
 $identityName = Resolve-Setting $IdentityName 'QZIP_MSIX_IDENTITY_NAME' 'Sunky.QZip'
-$publisher = Resolve-Setting $Publisher 'QZIP_MSIX_PUBLISHER' 'CN=974DA2D2-9F3E-4F4C-BD31-E93F54CCB210'
+$publisher = Resolve-Setting $Publisher 'QZIP_MSIX_PUBLISHER' 'CN=974DA2D2-9F3E-4E4C-BD31-E93F54CCB210'
 $publisherDisplayName = Resolve-Setting $PublisherDisplayName 'QZIP_MSIX_PUBLISHER_DISPLAY_NAME' 'Sunky'
 
 if ($identityName -notmatch '^[A-Za-z0-9.\-]{3,50}$') { throw "Invalid MSIX identity name: $identityName" }
