@@ -94,6 +94,8 @@ Windows 打包前须先执行 `pnpm sidecar:fetch`。普通开发和 CI 构建�
 
 ### Microsoft Store MSIX
 
+在 GitHub 仓库的 **Actions → Microsoft Store → Run workflow** 手动构建所选分支的 Windows x64 商店包。构建和校验通过后，从本次运行的 **Artifacts** 下载 `qzip-windows-x64-store-submission`，解压后将其中的 `.msixupload` 上传至 Partner Center 的 QZip 产品（Store ID `9NJ9SRBW0G8F`）。构建使用仓库中的版本号和预留包身份，无需配置商店凭据。
+
 `pnpm tauri:bundle:msix` 会构建 Windows x64 Release 可执行文件，并生成：
 
 - `artifacts/msix/QZip-v<版本>-windows-x64.msix`：单架构 MSIX 包；

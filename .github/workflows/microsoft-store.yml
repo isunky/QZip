@@ -1,0 +1,44 @@
+name: Microsoft Store
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build QZip Store MSIX (x64)
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.9.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.96.0
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: windows-store-msix
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Fetch and verify official 7-Zip sidecar
+        run: pnpm sidecar:fetch
+      - name: Build Microsoft Store package
+        run: pnpm tauri:bundle:msix
+      - name: Verify Microsoft Store package
+        run: pnpm tauri:verify:msix
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qzip-windows-x64-store-submission
+          path: artifacts/msix/
+          if-no-files-found: error
+          retention-days: 30
